@@ -1,25 +1,26 @@
 #!/bin/bash
 # From https://github.com/rreusser/gulp-latex/issues/2
-# Compiles every tex file within the parent dir
+set -eo pipefail
 
-PATTERN="*.tex"
-IGNORED_TEX_FILE="structure.tex"
-IGNORED_FOLDER="*node_modules/*"
+# Resolve src_dir exactly as Gulp does, even when invoked from another directory.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+src_dir=$(node -p "require('./tasks/config').srcPath")
+cd "$src_dir"
 
-BASE_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )"/../src && pwd )"
-TEX_FILE_LIST=$(find -L . -type f -not -path "$IGNORED_FOLDER" \( -iname "*.tex" ! -iname "$IGNORED_TEX_FILE" \))
+find -L . -type d -name node_modules -prune -o \
+    -type f -iname '*.tex' ! -iname 'structure.tex' -print0 | {
+    found=false
+    while IFS= read -r -d '' tex_file; do
+        found=true
+        echo "pdflatex -interaction=nonstopmode $tex_file"
+        (
+            cd "${tex_file%/*}"
+            pdflatex -interaction=nonstopmode "./${tex_file##*/}" </dev/null
+        )
+    done
 
-if [ -z "${TEX_FILE_LIST[0]}" ]; then
-    echo "No tex files found!";
-    exit 1;
-fi
-
-for texFile in $TEX_FILE_LIST; do 
-    cd $BASE_DIR
-    directory=$(dirname "${texFile}")
-    filename=$(basename "${texFile}")
-    echo "pdflatex -interaction=nonstopmode $filename"
-    pdflatex -interaction=nonstopmode $filename
-done
-
-cd $BASE_DIR
+    if ! "$found"; then
+        echo "No tex files found!" >&2
+        exit 1
+    fi
+}
